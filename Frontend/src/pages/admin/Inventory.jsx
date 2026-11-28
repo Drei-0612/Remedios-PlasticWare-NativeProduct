@@ -18,7 +18,6 @@ const MOVE_TYPES = [
   { value: "adjustment_decrease", label: "Decrease"  },
 ];
 
-
 const MOVE_LABEL = { stock_in: "Stock-in", adjustment: "Adjustment", sale: "Sale" };
 
 function Notice({ notice, onClose }) {
@@ -35,7 +34,6 @@ function StatusBadge({ stock, reorderLevel }) {
   const { label, className } = getStockStatus(stock, reorderLevel);
   return <span className={className}>{label}</span>;
 }
-
 
 const emptyForm = {
   product_name: "", category: "Plasticware",
@@ -196,7 +194,6 @@ function DeleteModal({ product, onConfirm, onClose }) {
   );
 }
 
-
 function ProductsTab() {
   const { auth } = useAuth();
   const ownerId  = auth?.user?.id ?? 1;
@@ -218,7 +215,7 @@ function ProductsTab() {
   };
   useEffect(() => { loadProducts(); }, []);
 
-  const handleSave = (msg) => { setModal(null); showNotice("success", msg); loadProducts(); };
+  const handleSave   = (msg) => { setModal(null); showNotice("success", msg); loadProducts(); };
   const handleDelete = async () => {
     try {
       await apiFetch(`${INV_URL}/${modal.product.product_id}`, { method: "DELETE" });
@@ -231,8 +228,7 @@ function ProductsTab() {
   const usedCats = [...new Set(products.map((p) => p.category))].sort();
   const visible  = products.filter((p) => {
     const matchSearch = `${p.product_name} ${p.category}`.toLowerCase().includes(search.toLowerCase());
-    const matchCat = !catFilter || p.category === catFilter;
-    return matchSearch && matchCat;
+    return matchSearch && (!catFilter || p.category === catFilter);
   });
 
   return (
@@ -259,7 +255,10 @@ function ProductsTab() {
           <thead>
             <tr>
               <th>ID</th><th>Product Name</th><th>Category</th>
-              <th>Price</th><th>Stock</th><th>Reorder At</th><th>Status</th><th></th>
+              <th>Price</th>
+              {/* 2.2.2 — Stock column reflects automatic sale deductions */}
+              <th>Stock</th>
+              <th>Reorder At</th><th>Status</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -274,7 +273,16 @@ function ProductsTab() {
                 </td>
                 <td>{p.category}</td>
                 <td>{fmtPrice(p.price)}</td>
-                <td>{p.stock_quantity}</td>
+                {/* 2.2.2 — Quantity decreases automatically after each completed sale */}
+                <td style={{
+                  color: p.stock_quantity === 0 ? "#e74c3c" : "inherit",
+                  fontWeight: p.stock_quantity === 0 ? 700 : 400,
+                }}>
+                  {p.stock_quantity}
+                  {p.stock_quantity === 0 && (
+                    <span style={{ marginLeft: 6, fontSize: "0.75rem" }}>Out of stock</span>
+                  )}
+                </td>
                 <td>{p.reorder_level}</td>
                 <td><StatusBadge stock={p.stock_quantity} reorderLevel={p.reorder_level} /></td>
                 <td className="actions">
@@ -297,13 +305,13 @@ function ProductsTab() {
   );
 }
 
-
+// ── Stock Movement Tab (from 2.2.1) ───────────────────────────────────────────
+// 2.2.2: "Sale" entries now appear in the movement history automatically
+//        after each POS transaction or completed customer order.
 function StockMovementTab() {
-  const [movements,      setMovements]      = useState([]);
-  const [products,       setProducts]       = useState([]);
-  const [form,           setForm]           = useState({
-    productId: "", type: "stock_in", quantity: "", reason: ""
-  });
+  const [movements, setMovements] = useState([]);
+  const [products,  setProducts]  = useState([]);
+  const [form, setForm] = useState({ productId: "", type: "stock_in", quantity: "", reason: "" });
   const [notice,  setNotice]  = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -311,8 +319,7 @@ function StockMovementTab() {
     setNotice({ type, text });
     if (type === "success") setTimeout(() => setNotice(null), 4000);
   };
-  const showError = (e) =>
-    showNotice("error", e instanceof TypeError ? NETWORK_ERROR : e.message);
+  const showError = (e) => showNotice("error", e instanceof TypeError ? NETWORK_ERROR : e.message);
 
   const loadAll = () => {
     Promise.all([apiFetch(MOVE_URL), apiFetch(INV_URL)])
@@ -334,16 +341,12 @@ function StockMovementTab() {
       });
       showNotice("success", "Stock movement recorded.");
       setForm({ productId: "", type: "stock_in", quantity: "", reason: "" });
-      loadAll(); // refresh stock quantities and history
+      loadAll();
     } catch (e) { showError(e); }
   };
 
   const needsReason = form.type.startsWith("adjustment");
-
-  // Shows the current stock quantity below the product dropdown.
-  const selectedProduct = products.find(
-    (p) => String(p.product_id) === String(form.productId)
-  );
+  const selectedProduct = products.find((p) => String(p.product_id) === String(form.productId));
 
   return (
     <>
@@ -351,14 +354,10 @@ function StockMovementTab() {
         <h1>Stock Management</h1>
         <small>Record stock-ins and manual adjustments</small>
       </section>
-
       <Notice notice={notice} onClose={() => setNotice(null)} />
-
       <section id="formContainer">
         <form onSubmit={handleSubmit}>
           <h2>Record Movement</h2>
-
-          {/* Product selector — shows current stock quantity */}
           <div className="input-field">
             <label>Product</label>
             <select name="productId" value={form.productId} onChange={setField} required>
@@ -369,60 +368,36 @@ function StockMovementTab() {
                 </option>
               ))}
             </select>
-            {/* Show current stock below the dropdown after a product is selected */}
             {selectedProduct && (
               <small className="inv-hint">
                 Current stock: <strong>{selectedProduct.stock_quantity}</strong> units
               </small>
             )}
           </div>
-
-          {/* Movement type toggle — Stock In / Increase / Decrease */}
           <div className="input-field">
             <label>Movement Type</label>
             <div className="inv-toggle-group" style={{ marginTop: 4 }}>
               {MOVE_TYPES.map((t) => (
-                <button
-                  key={t.value} type="button"
+                <button key={t.value} type="button"
                   className={`inv-toggle${form.type === t.value ? " active" : ""}`}
-                  onClick={() => setForm((prev) => ({ ...prev, type: t.value }))}
-                >
-                  {t.label}
-                </button>
+                  onClick={() => setForm((prev) => ({ ...prev, type: t.value }))}>{t.label}</button>
               ))}
             </div>
           </div>
-
-          {/* Quantity */}
           <div className="input-field">
             <label>Quantity</label>
-            <input
-              name="quantity" type="number" min="1" step="1"
-              placeholder="e.g. 10"
-              value={form.quantity} onChange={setField} required
-            />
+            <input name="quantity" type="number" min="1" step="1" placeholder="e.g. 10"
+              value={form.quantity} onChange={setField} required />
           </div>
-
-          {/* Reason — required for adjustments so there is an audit trail */}
           <div className="input-field">
             <label>Reason{needsReason ? "" : " (optional)"}</label>
-            <input
-              name="reason"
-              placeholder={needsReason
-                ? "Required for adjustments (e.g. damaged, lost)"
-                : "e.g. supplier delivery"}
-              value={form.reason} onChange={setField}
-              required={needsReason}
-            />
+            <input name="reason"
+              placeholder={needsReason ? "Required for adjustments (e.g. damaged, lost)" : "e.g. supplier delivery"}
+              value={form.reason} onChange={setField} required={needsReason} />
           </div>
-
-          <div>
-            <button type="submit" className="inv-btn-save">Save Movement</button>
-          </div>
+          <div><button type="submit" className="inv-btn-save">Save Movement</button></div>
         </form>
       </section>
-
-      {/* Stock movement history table */}
       <section id="listContainer">
         <table>
           <thead>
@@ -433,12 +408,11 @@ function StockMovementTab() {
           </thead>
           <tbody>
             {loading && <tr><td colSpan={7} className="empty">Loading…</td></tr>}
-            {!loading && movements.length === 0 && (
-              <tr><td colSpan={7} className="empty">No stock movements yet.</td></tr>
-            )}
+            {!loading && movements.length === 0 && <tr><td colSpan={7} className="empty">No stock movements yet.</td></tr>}
             {movements.map((m) => (
               <tr key={m.id} className="list-item">
                 <td>{m.product_name}</td>
+                {/* 2.2.2 — "Sale" type appears here for POS and completed order deductions */}
                 <td>{MOVE_LABEL[m.movement_type] ?? m.movement_type}</td>
                 <td>{m.previous_stock}</td>
                 <td>
@@ -460,13 +434,11 @@ function StockMovementTab() {
 
 export default function Inventory() {
   const [tab, setTab] = useState("products");
-
   return (
     <>
       <div id="pageTabs" role="tablist">
         <button role="tab" className={tab === "products" ? "active" : ""}
           onClick={() => setTab("products")}>Products</button>
-        {/* 2.2.1 — Stock Management tab added here */}
         <button role="tab" className={tab === "stock" ? "active" : ""}
           onClick={() => setTab("stock")}>Stock Management</button>
       </div>
