@@ -5,7 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 const userRoute = express.Router();
 
 userRoute.post('/register', userController.createAccount);   // customer only
-userRoute.post('/login',    userController.login);
+userRoute.post('/login', userController.login);
 
 userRoute.get('/verify', requireAuth, userController.verifyToken);
 
