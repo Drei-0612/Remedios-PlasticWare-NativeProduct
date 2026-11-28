@@ -81,3 +81,7 @@ export const deleteProduct = async (id) => {
     }
     return await inventoryModel.remove(id);
 };
+
+export const fetchSummary = async () => await inventoryModel.summary();
+
+export const fetchLowStock = async () => await inventoryModel.fetchLowStock();
