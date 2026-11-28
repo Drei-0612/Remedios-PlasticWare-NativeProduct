@@ -17,7 +17,7 @@
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
 
-/* ---------- Layout and SideNavbar ---------- */
+/* Layout and SideNavbar */
 .layout {
   display: flex;
   flex-direction: row;
