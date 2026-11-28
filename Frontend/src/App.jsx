@@ -2,14 +2,17 @@ import { useState } from "react";
 import "./index.css";
 import { useAuth } from "./context/AuthContext";
 
-import Login    from "./pages/auth/Login";
-import Register from "./pages/auth/Register";
+import Login       from "./pages/auth/Login";
+import Register    from "./pages/auth/Register";
+import AdminLayout from "./layouts/AdminLayout";
+import ProductsTab from "./pages/admin/Inventory";
 
 export default function App() {
   const { auth, logout } = useAuth();
-  const [authView, setAuthView] = useState("login");
+  const [authView,   setAuthView]   = useState("login");
+  const [adminPage,  setAdminPage]  = useState("inventory");
 
-  // ── Not logged in — show login / register ─────────────────────────────────
+
   if (!auth) {
     return (
       <div className="auth-layout">
@@ -75,7 +78,23 @@ export default function App() {
     );
   }
 
-  // ── Logged in — placeholder ───────────────────────────────────────────────
+
+  if (auth.user?.role === "admin") {
+    const pageMap = {
+      inventory:   <ProductsTab />,
+      orders:      <div style={{ padding: 40 }}><h2>Customer Orders</h2><p>Coming soon.</p></div>,
+      analytics:   <div style={{ padding: 40 }}><h2>Analytics</h2><p>Coming soon.</p></div>,
+      promotions:  <div style={{ padding: 40 }}><h2>Promotions</h2><p>Coming soon.</p></div>,
+    };
+
+    return (
+      <AdminLayout page={adminPage} onNav={setAdminPage}>
+        {pageMap[adminPage] ?? <p>Page not found.</p>}
+      </AdminLayout>
+    );
+  }
+
+
   return (
     <div style={{ padding: 40, textAlign: "center" }}>
       <h2>Welcome, {auth.user?.firstName ?? auth.user?.username}!</h2>
