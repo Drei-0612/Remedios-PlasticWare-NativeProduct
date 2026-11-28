@@ -74,3 +74,33 @@ export const remove = async (id) => {
   );
   return result.affectedRows;
 };
+
+export const summary = async () => {
+  const [[row]] = await pool.query(`
+    SELECT
+      COUNT(*)                                                       AS totalProducts,
+      COALESCE(SUM(stock_quantity), 0)                              AS totalUnits,
+      SUM(stock_quantity > 0 AND stock_quantity <= reorder_level)   AS lowStock,
+      SUM(stock_quantity = 0)                                       AS outOfStock
+    FROM product
+    WHERE status = 'active'
+  `);
+  return {
+    totalProducts: Number(row.totalProducts),
+    totalUnits:    Number(row.totalUnits),
+    lowStock:      Number(row.lowStock),
+    outOfStock:    Number(row.outOfStock),
+  };
+};
+
+export const fetchLowStock = async () => {
+  const [rows] = await pool.query(`
+    SELECT product_id, product_name, category,
+           stock_quantity, reorder_level, image
+    FROM   product
+    WHERE  status = 'active'
+      AND  stock_quantity <= reorder_level
+    ORDER BY stock_quantity ASC
+  `);
+  return rows;
+};

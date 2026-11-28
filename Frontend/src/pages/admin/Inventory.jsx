@@ -197,12 +197,15 @@ function DeleteModal({ product, onConfirm, onClose }) {
 function ProductsTab() {
   const { auth } = useAuth();
   const ownerId  = auth?.user?.id ?? 1;
-  const [products, setProducts] = useState([]);
-  const [modal,    setModal]    = useState(null);
-  const [search,   setSearch]   = useState("");
+
+  const [products,  setProducts]  = useState([]);
+  const [summary,   setSummary]   = useState(null);  
+  const [lowStock,  setLowStock]  = useState([]);    
+  const [modal,     setModal]     = useState(null);
+  const [search,    setSearch]    = useState("");
   const [catFilter, setCatFilter] = useState("");
-  const [notice,   setNotice]   = useState(null);
-  const [loading,  setLoading]  = useState(true);
+  const [notice,    setNotice]    = useState(null);
+  const [loading,   setLoading]   = useState(true);
 
   const showNotice = (type, text) => {
     setNotice({ type, text });
@@ -210,18 +213,30 @@ function ProductsTab() {
   };
   const showError = (e) => showNotice("error", e instanceof TypeError ? NETWORK_ERROR : e.message);
 
-  const loadProducts = () => {
-    apiFetch(INV_URL).then(setProducts).catch(showError).finally(() => setLoading(false));
-  };
-  useEffect(() => { loadProducts(); }, []);
 
-  const handleSave   = (msg) => { setModal(null); showNotice("success", msg); loadProducts(); };
+  const loadAll = () => {
+    Promise.all([
+      apiFetch(INV_URL),
+      apiFetch(`${INV_URL}/summary`),
+      apiFetch(`${INV_URL}/low-stock`),
+    ])
+      .then(([prods, summ, low]) => {
+        setProducts(prods);
+        setSummary(summ);
+        setLowStock(low);
+      })
+      .catch(showError)
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => { loadAll(); }, []);
+
+  const handleSave   = (msg) => { setModal(null); showNotice("success", msg); loadAll(); };
   const handleDelete = async () => {
     try {
       await apiFetch(`${INV_URL}/${modal.product.product_id}`, { method: "DELETE" });
       setModal(null);
       showNotice("success", `"${modal.product.product_name}" deleted.`);
-      loadProducts();
+      loadAll();
     } catch (e) { showError(e); }
   };
 
@@ -242,7 +257,50 @@ function ProductsTab() {
           <button className="inv-add-btn" onClick={() => setModal({ mode: "add" })}>+ Add Product</button>
         </div>
       </section>
+
       <Notice notice={notice} onClose={() => setNotice(null)} />
+
+      {/* 2.2.3 — Summary cards: total products, total units, low stock, out of stock */}
+      {summary && (
+        <section id="summaryCards">
+          <div className="summary-card">
+            <strong>{summary.totalProducts}</strong><span>Products</span>
+          </div>
+          <div className="summary-card">
+            <strong>{summary.totalUnits}</strong><span>Units on hand</span>
+          </div>
+          <div className="summary-card low">
+            <strong>{summary.lowStock}</strong><span>Low stock</span>
+          </div>
+          <div className="summary-card out">
+            <strong>{summary.outOfStock}</strong><span>Out of stock</span>
+          </div>
+        </section>
+      )}
+
+      {/* 2.2.3 — Low-stock alert banner.
+           Appears whenever at least one product is at or below its reorder_level.
+           Lists the most critical products so the owner can identify what to restock. */}
+      {lowStock.length > 0 && (
+        <section id="lowStockAlert" role="alert">
+          <strong>
+            {lowStock.length} {lowStock.length === 1 ? "product needs" : "products need"} restocking
+          </strong>
+          <ul>
+            {lowStock.slice(0, 5).map((p) => (
+              <li key={p.product_id}>
+                {p.product_name}:{" "}
+                {p.stock_quantity === 0
+                  ? "out of stock"
+                  : `${p.stock_quantity} left (reorder at ${p.reorder_level})`}
+              </li>
+            ))}
+          </ul>
+          {lowStock.length > 5 && <small>…and {lowStock.length - 5} more</small>}
+        </section>
+      )}
+
+      {/* Category filter chips */}
       <div className="chips">
         <button className={`chip${!catFilter ? " active" : ""}`} onClick={() => setCatFilter("")}>All</button>
         {usedCats.map((c) => (
@@ -250,50 +308,70 @@ function ProductsTab() {
             onClick={() => setCatFilter(c)}>{c}</button>
         ))}
       </div>
+
+      {/* Product table */}
       <section id="listContainer">
         <table>
           <thead>
             <tr>
               <th>ID</th><th>Product Name</th><th>Category</th>
-              <th>Price</th>
-              {/* 2.2.2 — Stock column reflects automatic sale deductions */}
-              <th>Stock</th>
-              <th>Reorder At</th><th>Status</th><th></th>
+              <th>Price</th><th>Stock</th><th>Reorder At</th>
+              {/* 2.2.3 — Status column shows In Stock / Low Stock / Out of Stock */}
+              <th>Status</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
             {loading && <tr><td colSpan={8} className="empty">Loading…</td></tr>}
             {!loading && visible.length === 0 && <tr><td colSpan={8} className="empty">No products found.</td></tr>}
-            {visible.map((p) => (
-              <tr key={p.product_id} className="list-item">
-                <td><strong>PRD-{String(p.product_id).padStart(3, "0")}</strong></td>
-                <td>
-                  <strong>{p.product_name}</strong>
-                  {p.description && <><br /><small className="muted">{p.description}</small></>}
-                </td>
-                <td>{p.category}</td>
-                <td>{fmtPrice(p.price)}</td>
-                {/* 2.2.2 — Quantity decreases automatically after each completed sale */}
-                <td style={{
-                  color: p.stock_quantity === 0 ? "#e74c3c" : "inherit",
-                  fontWeight: p.stock_quantity === 0 ? 700 : 400,
-                }}>
-                  {p.stock_quantity}
-                  {p.stock_quantity === 0 && (
-                    <span style={{ marginLeft: 6, fontSize: "0.75rem" }}>Out of stock</span>
-                  )}
-                </td>
-                <td>{p.reorder_level}</td>
-                <td><StatusBadge stock={p.stock_quantity} reorderLevel={p.reorder_level} /></td>
-                <td className="actions">
-                  <button onClick={() => setModal({ mode: "edit", product: p })}>Edit</button>
-                  <button className="danger" onClick={() => setModal({ mode: "delete", product: p })}>Delete</button>
-                </td>
-              </tr>
-            ))}
+            {visible.map((p) => {
+              // 2.2.3 — A product is "low" when its quantity is at or below its minimum level.
+              const isLow = p.stock_quantity <= p.reorder_level;
+              return (
+                <tr key={p.product_id} className="list-item">
+                  <td><strong>PRD-{String(p.product_id).padStart(3, "0")}</strong></td>
+                  <td>
+                    <strong>{p.product_name}</strong>
+                    {p.description && <><br /><small className="muted">{p.description}</small></>}
+                    {/* 2.2.3 — Inline restock warning next to product name */}
+                    {isLow && (
+                      <span
+                        style={{ marginLeft: 6, fontSize: "0.75rem", color: "var(--warn, #e67e22)" }}
+                        title="At or below reorder level"
+                      >
+                        ⚠ Restock needed
+                      </span>
+                    )}
+                  </td>
+                  <td>{p.category}</td>
+                  <td>{fmtPrice(p.price)}</td>
+                  {/* 2.2.3 — Color-coded stock quantity: red = out of stock, orange = low */}
+                  <td style={{
+                    fontWeight: isLow ? 700 : 400,
+                    color: p.stock_quantity === 0
+                      ? "var(--danger, #e74c3c)"
+                      : isLow
+                      ? "var(--warn, #e67e22)"
+                      : "inherit",
+                  }}>
+                    {p.stock_quantity}
+                  </td>
+                  <td>{p.reorder_level}</td>
+                  {/* 2.2.3 — Availability status badge */}
+                  <td>
+                    <StatusBadge stock={p.stock_quantity} reorderLevel={p.reorder_level} />
+                  </td>
+                  <td className="actions">
+                    <button onClick={() => setModal({ mode: "edit", product: p })}>Edit</button>
+                    <button className="danger" onClick={() => setModal({ mode: "delete", product: p })}>Delete</button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </section>
+
       {(modal?.mode === "add" || modal?.mode === "edit") && (
         <ProductModal product={modal.mode === "edit" ? modal.product : null}
           ownerId={ownerId} onSave={handleSave} onClose={() => setModal(null)} />
@@ -305,9 +383,7 @@ function ProductsTab() {
   );
 }
 
-// ── Stock Movement Tab (from 2.2.1) ───────────────────────────────────────────
-// 2.2.2: "Sale" entries now appear in the movement history automatically
-//        after each POS transaction or completed customer order.
+
 function StockMovementTab() {
   const [movements, setMovements] = useState([]);
   const [products,  setProducts]  = useState([]);
@@ -412,7 +488,6 @@ function StockMovementTab() {
             {movements.map((m) => (
               <tr key={m.id} className="list-item">
                 <td>{m.product_name}</td>
-                {/* 2.2.2 — "Sale" type appears here for POS and completed order deductions */}
                 <td>{MOVE_LABEL[m.movement_type] ?? m.movement_type}</td>
                 <td>{m.previous_stock}</td>
                 <td>
