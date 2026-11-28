@@ -1,5 +1,5 @@
 import { useState } from "react";
-import "./style.css";
+import "./index.css";
 import { useAuth } from "./context/AuthContext";
 
 import Login    from "./pages/auth/Login";

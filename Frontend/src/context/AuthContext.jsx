@@ -57,8 +57,12 @@ export function AuthProvider({ children }) {
     setAuth(null);
   };
 
-  // Show nothing while checking — prevents flash of wrong screen
-  if (checking) return null;
+  // Show a simple loading screen while verifying token
+  if (checking) return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
+      <p style={{ color: '#888', fontSize: '14px' }}>Loading...</p>
+    </div>
+  );
 
   return (
     <AuthContext.Provider value={{ auth, login, logout }}>
