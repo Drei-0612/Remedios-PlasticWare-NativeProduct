@@ -8,6 +8,7 @@ import stockMovementRoute from './routes/stockMovementRoute.js';
 import customerRoute from './routes/customerRoute.js';
 import saleRoute from './routes/saleRoute.js';
 import promotionRoute from './routes/promotionRoute.js';
+import bestSellingRoute from './routes/bestSellingRoute.js';
 
 const corsOptions = {
     origin: ['http://localhost:5173'],
@@ -24,6 +25,7 @@ app.use('/stock-movement', stockMovementRoute);
 app.use('/customer', customerRoute);
 app.use('/sale', saleRoute);
 app.use('/promotion', promotionRoute);
+app.use('/analytics/top-products', bestSellingRoute);
 
 try {
     const port = 3001;
