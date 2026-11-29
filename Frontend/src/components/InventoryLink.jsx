@@ -6,7 +6,13 @@ export default function InventoryLink({ onNavigate }) {
         <h2>3.2.1 Inventory management</h2>
         <p>Search, filter, sort, paginate, and update product stock and status.</p>
       </div>
-      <button type="button" onClick={() => onNavigate?.("inventory")}>Open Inventory</button>
+      <button
+        type="button"
+        onClick={() => onNavigate?.("inventory")}
+        aria-label="Open Inventory"
+      >
+        Open Inventory
+      </button>
     </section>
   );
 }

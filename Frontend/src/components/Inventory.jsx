@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { API_BASE, NETWORK_ERROR, apiFetch } from "../../services/api";
 import { fmtPrice, fmtDate } from "../../constants/format";
@@ -295,14 +295,16 @@ function ProductsTab() {
   const [notice,    setNotice]    = useState(null);
   const [loading,   setLoading]   = useState(true);
 
-  const showNotice = (type, text) => {
+  const showNotice = useCallback((type, text) => {
     setNotice({ type, text });
     if (type === "success") setTimeout(() => setNotice(null), 4000);
-  };
-  const showError = (e) =>
-    showNotice("error", e instanceof TypeError ? NETWORK_ERROR : e.message);
+  }, []);
+  const showError = useCallback(
+    (e) => showNotice("error", e instanceof TypeError ? NETWORK_ERROR : e.message),
+    [showNotice]
+  );
 
-  const loadAll = () => {
+  const loadAll = useCallback(() => {
     Promise.all([
       apiFetch(INV_URL),
       apiFetch(`${INV_URL}/summary`),
@@ -315,9 +317,9 @@ function ProductsTab() {
       })
       .catch(showError)
       .finally(() => setLoading(false));
-  };
+  }, [showError]);
 
-  useEffect(() => { loadAll(); }, []);
+  useEffect(() => { loadAll(); }, [loadAll]);
 
   const handleSave = (msg) => {
     setModal(null);
@@ -490,21 +492,23 @@ function StockMovementTab() {
   const [notice,  setNotice]  = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const showNotice = (type, text) => {
+  const showNotice = useCallback((type, text) => {
     setNotice({ type, text });
     if (type === "success") setTimeout(() => setNotice(null), 4000);
-  };
-  const showError = (e) =>
-    showNotice("error", e instanceof TypeError ? NETWORK_ERROR : e.message);
+  }, []);
+  const showError = useCallback(
+    (e) => showNotice("error", e instanceof TypeError ? NETWORK_ERROR : e.message),
+    [showNotice]
+  );
 
-  const loadAll = () => {
+  const loadAll = useCallback(() => {
     Promise.all([apiFetch(MOVE_URL), apiFetch(INV_URL)])
       .then(([moves, prods]) => { setMovements(moves); setProducts(prods); })
       .catch(showError)
       .finally(() => setLoading(false));
-  };
+  }, [showError]);
 
-  useEffect(() => { loadAll(); }, []);
+  useEffect(() => { loadAll(); }, [loadAll]);
 
   const setField = (e) =>
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
