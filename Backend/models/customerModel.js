@@ -23,7 +23,10 @@ export const fetchPricingProducts = async () => {
   return rows.map((row) => ({ ...row, price: Number(row.price) }));
 };
 
+/* ---------- Promotions (Promotions part) ---------- */
 
+// Column names are renamed so the JSON matches what the customer screens use.
+// DATE_FORMAT keeps the dates as plain "YYYY-MM-DD" text (no timezone shifting).
 const PROMOTION_COLUMNS = `
   id, name, apply_to AS applyTo, type, value, code,
   DATE_FORMAT(start_date, '%Y-%m-%d') AS startDate,
@@ -42,6 +45,8 @@ export const fetchPromotions = async () => {
   }));
 };
 
+// Count one use. The checks and the +1 happen in ONE statement, so two orders at the
+// same time can never go past the usage limit. Returns 1 if counted, 0 if it can't be used.
 const incrementPromotionUsed = async (conn, id, today) => {
   const [result] = await conn.query(
     `UPDATE promotion SET used = used + 1
@@ -52,7 +57,7 @@ const incrementPromotionUsed = async (conn, id, today) => {
   return result.affectedRows;
 };
 
-
+/* ---------- Orders (POS & Orders part tables) ---------- */
 
 const MY_ORDER_COLUMNS = `co.order_id, co.account_id, co.order_no,
             COALESCE(NULLIF(co.customer_name, ''), CONCAT(ua.first_name, ' ', ua.last_name)) AS customer_name,
@@ -65,7 +70,9 @@ const MY_ORDER_COLUMNS = `co.order_id, co.account_id, co.order_no,
             CAST((SELECT COALESCE(SUM(od.discount_amount),0)
                   FROM order_details od WHERE od.order_id = co.order_id) AS DECIMAL(10,2)) AS discount_total`;
 
-
+// Lists all orders (newest first), or only one receipt when an order_no is given.
+// Orders placed by walk-in customers have no account; account-placed ones fall
+// back to the account's name.
 export const fetchOrdersByOrderNo = async (orderNo) => {
   const no = String(orderNo ?? "").trim();
   const [rows] = await pool.query(
@@ -106,7 +113,11 @@ export const fetchOrderItems = async (orderId) => {
   return rows;
 };
 
-
+// Customer checkout. Saves the order (with discounts and the GCash reference),
+// counts promotion uses, and re-checks stock + price while the products are locked.
+// Stock itself is NOT deducted here: the admin's POS & Orders part deducts it when
+// the order is marked Completed.
+// lines: [{ productId, quantity, unitPrice, discountAmount, promotionId, subTotal }]
 export const insertCheckoutOrder = async (order, lines, promotionIds, today) => {
   const connection = await pool.getConnection();
   try {
@@ -158,7 +169,7 @@ export const insertCheckoutOrder = async (order, lines, promotionIds, today) => 
       orderId,
     ]);
 
-    
+    // discount_amount here is the TOTAL discount of the line (not per piece)
     for (const line of lines) {
       await connection.query(
         `INSERT INTO order_details

@@ -9,7 +9,7 @@ const VOUCHER_MESSAGES = {
   expired: "That voucher has expired or reached its usage limit.",
 };
 
-/* Shop (what the admin created) */
+/* ---------- Shop (what the admin created) ---------- */
 
 export const fetchProducts = async () => {
   return await customerModel.fetchShopProducts();
@@ -40,7 +40,7 @@ export const quoteCart = async (rawItems, voucherCode) => {
   return priceCart(lines, promotions, voucherCode);
 };
 
-/* Orders (always for the current session / receipt lookup) */
+/* ---------- Orders (always for the current session / receipt lookup) ---------- */
 
 // Returns orders matching an order_no, or all recent orders if no filter given.
 export const fetchMyOrders = async (orderNo) => {
