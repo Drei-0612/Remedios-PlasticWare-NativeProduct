@@ -10,6 +10,7 @@ import saleRoute from './routes/saleRoute.js';
 import promotionRoute from './routes/promotionRoute.js';
 import bestSellingRoute from './routes/bestSellingRoute.js';
 import salesTrendRoute from './routes/salesTrendRoute.js';
+import revenueStatusRoute from './routes/revenueStatusRoute.js';
 
 const corsOptions = {
     origin: ['http://localhost:5173'],
@@ -28,6 +29,7 @@ app.use('/sale', saleRoute);
 app.use('/promotion', promotionRoute);
 app.use('/analytics/top-products', bestSellingRoute);
 app.use('/analytics/trend', salesTrendRoute);
+app.use('/analytics/summary', revenueStatusRoute);
 
 try {
     const port = 3001;
