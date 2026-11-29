@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { formatDate, formatPeso, getStatusMeta, normalizeStatus } from '../utils/format.js';
-import ReceiptModal from '../components/ReceiptModal.jsx';
+import { formatDate, formatPeso, getStatusMeta, normalizeStatus } from '../../utils/format.js';
+import ReceiptModal from '../../components/ReceiptModal.jsx';
 
 const STATUS_OPTIONS = [
   { key: 'all',       label: 'All Statuses' },

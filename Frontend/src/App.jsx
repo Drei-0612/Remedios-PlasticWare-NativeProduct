@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import "./index.css";
 import "./shop.css";
 import { useAuth } from "./context/AuthContext";
@@ -7,88 +7,171 @@ import Login       from "./pages/auth/Login";
 import Register    from "./pages/auth/Register";
 import AdminLayout from "./layouts/AdminLayout";
 import ProductsTab from "./pages/admin/Inventory";
+import POSOrders   from "./pages/admin/POSOrders";
 
-import Header      from "./components/Header";
-import Shop        from "./pages/customer/Shop";
-import { fetchProducts, fetchPromotions, quoteCart } from "./utils/api";
+import Header         from "./components/Header";
+import Shop           from "./pages/customer/Shop";
+import MyOrders       from "./pages/customer/MyOrders";
+import CheckoutModal  from "./components/CheckoutModal";
+
+import {
+  fetchProducts,
+  fetchPromotions,
+  quoteCart,
+  checkout,
+  fetchMyOrders,
+  fetchMyOrder,
+} from "./utils/api";
 
 export default function App() {
   const { auth, logout } = useAuth();
   const [authView,  setAuthView]  = useState("login");
   const [adminPage, setAdminPage] = useState("inventory");
 
-  
+  // ── Shop state ────────────────────────────────────────────────
   const [products,    setProducts]    = useState([]);
   const [promotions,  setPromotions]  = useState([]);
   const [loaded,      setLoaded]      = useState(false);
   const [search,      setSearch]      = useState("");
   const [category,    setCategory]    = useState("");
-  const [cart,        setCart]        = useState([]);   
-  const [cartLines,   setCartLines]   = useState([]);   
+  const [cart,        setCart]        = useState([]);
+  const [cartLines,   setCartLines]   = useState([]);
   const [totals,      setTotals]      = useState({ subtotal: 0, discount: 0, total: 0, itemCount: 0 });
   const [voucher,     setVoucher]     = useState(null);
-  const [view,        setView]        = useState("shop");
   const cartRef = useRef(null);
 
-  
+  // ── View: 'shop' | 'orders' | 'checkout' ─────────────────────
+  const [view, setView] = useState("shop");
+
+  // ── Checkout modal ────────────────────────────────────────────
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+
+  // ── Orders state ──────────────────────────────────────────────
+  const [orders,          setOrders]          = useState([]);
+  const [ordersLoading,   setOrdersLoading]   = useState(false);
+  const [itemsCache,      setItemsCache]      = useState({});   // order_id -> items[]
+  const [lastPlacedOrder, setLastPlacedOrder] = useState(null);
+
+  // ── Load products & promotions ────────────────────────────────
   useEffect(() => {
     if (!auth || auth.user?.role === "admin") return;
     fetchProducts().then(setProducts).finally(() => setLoaded(true));
     fetchPromotions().then(setPromotions);
   }, [auth]);
 
-  
+  // ── Re-price cart whenever it changes ────────────────────────
   useEffect(() => {
     if (cart.length === 0) {
       setCartLines([]);
       setTotals({ subtotal: 0, discount: 0, total: 0, itemCount: 0 });
       return;
     }
-    quoteCart(cart, voucher?.code).then((quote) => {
-      const lines = quote.lines.map((l) => ({
-        product:  products.find((p) => p.id === l.productId),
-        quantity: l.quantity,
-        pricing:  l,
-      })).filter((l) => l.product);
-      setCartLines(lines);
-      setTotals({
-        subtotal:  quote.subtotal,
-        discount:  quote.discount ?? 0,
-        total:     quote.total,
-        itemCount: cart.reduce((s, i) => s + i.quantity, 0),
+    quoteCart(cart, voucher?.code)
+      .then((quote) => {
+        const lines = quote.lines
+          .map((l) => ({
+            product:  products.find((p) => p.id === l.productId),
+            quantity: l.quantity,
+            pricing:  l,
+          }))
+          .filter((l) => l.product);
+        setCartLines(lines);
+        setTotals({
+          subtotal:  quote.subtotal,
+          discount:  quote.discount ?? 0,
+          total:     quote.total,
+          itemCount: cart.reduce((s, i) => s + i.quantity, 0),
+        });
+        if (quote.voucher) setVoucher((v) => ({ ...v, ...quote.voucher }));
+      })
+      .catch(() => {
+        const lines = cart
+          .map((item) => ({
+            product:  products.find((p) => p.id === item.productId),
+            quantity: item.quantity,
+            pricing:  null,
+          }))
+          .filter((l) => l.product);
+        setCartLines(lines);
+        const subtotal = lines.reduce((s, l) => s + l.product.price * l.quantity, 0);
+        setTotals({
+          subtotal,
+          discount:  0,
+          total:     subtotal,
+          itemCount: cart.reduce((s, i) => s + i.quantity, 0),
+        });
       });
-      if (quote.voucher) setVoucher((v) => ({ ...v, ...quote.voucher }));
-    }).catch(() => {
-      // If quote fails just show raw cart without server pricing
-      const lines = cart.map((item) => ({
-        product:  products.find((p) => p.id === item.productId),
-        quantity: item.quantity,
-        pricing:  null,
-      })).filter((l) => l.product);
-      setCartLines(lines);
-      const subtotal = lines.reduce((s, l) => s + l.product.price * l.quantity, 0);
-      setTotals({ subtotal, discount: 0, total: subtotal, itemCount: cart.reduce((s, i) => s + i.quantity, 0) });
-    });
   }, [cart, voucher?.code, products]);
 
+  // ── Load orders when navigating to My Orders ─────────────────
+  useEffect(() => {
+    if (view !== "orders") return;
+    setOrdersLoading(true);
+    fetchMyOrders()
+      .then(setOrders)
+      .catch(() => {})
+      .finally(() => setOrdersLoading(false));
+  }, [view]);
+
+  // ── Also load orders on first login so My Orders is ready ────
+  useEffect(() => {
+    if (!auth || auth.user?.role === "admin") return;
+    fetchMyOrders()
+      .then(setOrders)
+      .catch(() => {});
+  }, [auth]);
+
+  // ── Refresh orders whenever we return to the orders view ─────
+  const refreshOrders = useCallback(() => {
+    setOrdersLoading(true);
+    fetchMyOrders()
+      .then(setOrders)
+      .catch(() => {})
+      .finally(() => setOrdersLoading(false));
+  }, []);
+
+  // ── Listen for 'go-shop' event (from MyOrders "Continue Shopping") ──
+  useEffect(() => {
+    const handler = () => setView("shop");
+    window.addEventListener("go-shop", handler);
+    return () => window.removeEventListener("go-shop", handler);
+  }, []);
+
+  // ── Load items for a single order (lazy) ─────────────────────
+  const handleToggleOrderItems = useCallback((orderId) => {
+    if (itemsCache[orderId]) return; // already loaded
+    fetchMyOrder(orderId)
+      .then((full) => {
+        setItemsCache((prev) => ({ ...prev, [orderId]: full.items }));
+      })
+      .catch(() => {
+        setItemsCache((prev) => ({ ...prev, [orderId]: [] }));
+      });
+  }, [itemsCache]);
+
+  // ── Cart & checkout actions ───────────────────────────────────
   const actions = {
     addToCart: (product) => {
       setCart((prev) => {
         const existing = prev.find((i) => i.productId === product.id);
         if (existing) {
           if (existing.quantity >= product.stock) return prev;
-          return prev.map((i) => i.productId === product.id ? { ...i, quantity: i.quantity + 1 } : i);
+          return prev.map((i) =>
+            i.productId === product.id ? { ...i, quantity: i.quantity + 1 } : i
+          );
         }
         return [...prev, { productId: product.id, quantity: 1 }];
       });
     },
     changeQty: (productId, delta) => {
-      setCart((prev) => prev
-        .map((i) => i.productId === productId ? { ...i, quantity: i.quantity + delta } : i)
-        .filter((i) => i.quantity > 0)
+      setCart((prev) =>
+        prev
+          .map((i) => (i.productId === productId ? { ...i, quantity: i.quantity + delta } : i))
+          .filter((i) => i.quantity > 0)
       );
     },
-    removeFromCart: (productId) => setCart((prev) => prev.filter((i) => i.productId !== productId)),
+    removeFromCart: (productId) =>
+      setCart((prev) => prev.filter((i) => i.productId !== productId)),
     clearCart: () => { setCart([]); setVoucher(null); },
     applyVoucher: async (code) => {
       setVoucher({ code, checking: true });
@@ -100,10 +183,30 @@ export default function App() {
       }
     },
     removeVoucher: () => setVoucher(null),
-    openCheckout:  () => setView("checkout"),
+    openCheckout:  () => setCheckoutOpen(true),
   };
 
-  
+  // ── Place order (called from CheckoutModal) ───────────────────
+  const handlePlaceOrder = async (customerName, paymentMethod, paymentRefNo) => {
+    const order = await checkout({
+      customerName,
+      paymentMethod,
+      paymentRefNo,
+      voucherCode: voucher?.applied ? voucher.code : undefined,
+      items: cart,
+    });
+    // Clear the cart and close the modal
+    setCart([]);
+    setVoucher(null);
+    setCheckoutOpen(false);
+    // Store the placed order and go to My Orders
+    setLastPlacedOrder(order);
+    setItemsCache((prev) => ({ ...prev, [order.order_id]: order.items }));
+    setOrders((prev) => [order, ...prev]);
+    setView("orders");
+  };
+
+  // ── Auth screens ──────────────────────────────────────────────
   if (!auth) {
     return (
       <div className="auth-layout">
@@ -150,10 +253,11 @@ export default function App() {
     );
   }
 
-  
+  // ── Admin screens ─────────────────────────────────────────────
   if (auth.user?.role === "admin") {
     const pageMap = {
-      inventory: <ProductsTab />,
+      inventory:    <ProductsTab />,
+      "pos-orders": <POSOrders />,
     };
     return (
       <AdminLayout page={adminPage} onNav={setAdminPage}>
@@ -162,32 +266,55 @@ export default function App() {
     );
   }
 
-  
+  // ── Customer screens ──────────────────────────────────────────
   return (
     <div className="customer-layout">
       <Header
         view={view}
-        onChangeView={setView}
+        onChangeView={(v) => { setView(v); setCheckoutOpen(false); }}
         cartCount={cart.reduce((s, i) => s + i.quantity, 0)}
         onOpenCart={() => cartRef.current?.scrollIntoView({ behavior: "smooth" })}
       />
+
       <div className="customer-content">
-        <Shop
-          products={products}
-          loaded={loaded}
-          promotions={promotions}
-          search={search}
-          onSearch={setSearch}
-          category={category}
-          onCategory={setCategory}
-          cart={cart}
-          cartLines={cartLines}
+        {view === "orders" ? (
+          <MyOrders
+            orders={orders}
+            loading={ordersLoading}
+            lastPlacedOrder={lastPlacedOrder}
+            onDismissBanner={() => setLastPlacedOrder(null)}
+            itemsCache={itemsCache}
+            onToggle={handleToggleOrderItems}
+            onRefresh={refreshOrders}
+          />
+        ) : (
+          <Shop
+            products={products}
+            loaded={loaded}
+            promotions={promotions}
+            search={search}
+            onSearch={setSearch}
+            category={category}
+            onCategory={setCategory}
+            cart={cart}
+            cartLines={cartLines}
+            totals={totals}
+            voucher={voucher}
+            actions={actions}
+            cartRef={cartRef}
+          />
+        )}
+      </div>
+
+      {checkoutOpen && (
+        <CheckoutModal
+          lines={cartLines}
           totals={totals}
           voucher={voucher}
-          actions={actions}
-          cartRef={cartRef}
+          onClose={() => setCheckoutOpen(false)}
+          onPlaceOrder={handlePlaceOrder}
         />
-      </div>
+      )}
     </div>
   );
 }

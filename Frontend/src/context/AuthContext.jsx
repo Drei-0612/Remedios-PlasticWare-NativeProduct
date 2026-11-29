@@ -7,7 +7,7 @@ const STORAGE_KEY = "remedios_auth";
 
 const loadStored = () => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = sessionStorage.getItem(STORAGE_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -36,24 +36,24 @@ export function AuthProvider({ children }) {
         if (res.ok) {
           setAuth(stored); // token still valid, restore session
         } else {
-          localStorage.removeItem(STORAGE_KEY); // expired/invalid — force login
+          sessionStorage.removeItem(STORAGE_KEY); // expired/invalid — force login
         }
       })
       .catch(() => {
         // Backend unreachable — still clear the session so login shows
-        localStorage.removeItem(STORAGE_KEY);
+        sessionStorage.removeItem(STORAGE_KEY);
       })
       .finally(() => setChecking(false));
   }, []);
 
   const login = (token, user) => {
     const payload = { token, user };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     setAuth(payload);
   };
 
   const logout = () => {
-    localStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(STORAGE_KEY);
     setAuth(null);
   };
 

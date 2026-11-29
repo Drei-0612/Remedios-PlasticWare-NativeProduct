@@ -79,6 +79,30 @@
 }
 .cart-shortcut:hover { background: rgba(255,255,255,0.25); }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.header-username {
+  font-size: 0.82rem;
+  color: rgba(255,255,255,0.85);
+  white-space: nowrap;
+}
+.header-logout-btn {
+  background: rgba(255,255,255,0.12);
+  border: 1px solid rgba(255,255,255,0.3);
+  color: #fff;
+  font-size: 0.82rem;
+  padding: 6px 13px;
+  border-radius: 20px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.header-logout-btn:hover { background: rgba(255,0,0,0.25); border-color: rgba(255,100,100,0.5); }
+
 /* ── Hero banner ─────────────────────────────────────────────── */
 .hero {
   background: var(--forest);
