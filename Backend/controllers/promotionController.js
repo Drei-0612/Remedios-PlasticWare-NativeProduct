@@ -1,6 +1,5 @@
 import * as promotionService from "../services/promotionService.js";
 
-// Sends the right error: ValidationError messages are shown to the user, anything else is hidden
 const sendError = (res, e) => {
   console.log(e);
   res.status(e.statusCode || 500).json({
@@ -17,7 +16,6 @@ export const fetchAllPromotions = async (req, res) => {
   }
 };
 
-// products for the "Apply To" picker
 export const fetchAllProducts = async (req, res) => {
   try {
     const products = await promotionService.fetchAllProducts();
@@ -92,7 +90,6 @@ export const deletePromotion = async (req, res) => {
   }
 };
 
-// Price after promotion (for the Orders / Shop pages)
 export const getPromoPrice = async (req, res) => {
   const { productId, qty, code } = req.body;
 
@@ -104,7 +101,6 @@ export const getPromoPrice = async (req, res) => {
   }
 };
 
-// Price of a whole cart: product discounts first, then the voucher code is taken off the whole total once
 export const getCartPrice = async (req, res) => {
   const { items, code } = req.body;
 
@@ -116,7 +112,6 @@ export const getCartPrice = async (req, res) => {
   }
 };
 
-// Count one use of a promotion (when an order is confirmed)
 export const usePromotion = async (req, res) => {
   const { id } = req.params;
 
