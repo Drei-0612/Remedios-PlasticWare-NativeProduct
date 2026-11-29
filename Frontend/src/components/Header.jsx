@@ -1,4 +1,9 @@
+import { useAuth } from '../context/AuthContext.jsx';
+
 const Header = ({ view, onChangeView, cartCount, onOpenCart }) => {
+  const { auth, logout } = useAuth();
+  const name = auth?.user?.firstName ?? auth?.user?.username ?? '';
+
   return (
     <header className="site-header">
       <div className="header-inner">
@@ -29,10 +34,20 @@ const Header = ({ view, onChangeView, cartCount, onOpenCart }) => {
           </button>
         </nav>
 
-        {/* Cart */}
-        <button type="button" className="cart-shortcut" onClick={onOpenCart}>
-          🛒 Cart ({cartCount})
-        </button>
+        {/* Right side: Cart + user greeting + logout */}
+        <div className="header-right">
+          <button type="button" className="cart-shortcut" onClick={onOpenCart}>
+            🛒 Cart ({cartCount})
+          </button>
+
+          {name && (
+            <span className="header-username">👤 {name}</span>
+          )}
+
+          <button type="button" className="header-logout-btn" onClick={logout}>
+            Sign Out
+          </button>
+        </div>
       </div>
     </header>
   );

@@ -4,6 +4,7 @@ import { API_BASE, NETWORK_ERROR, apiFetch } from "../../services/api";
 import { fmtPrice, fmtDate } from "../../constants/format";
 import Modal from "../../components/Modal";
 import { printReceipt } from "../../utils/printReceipt";
+import qrCode from "../../assets/QRCode.jpg";
 
 const INV_URL   = `${API_BASE}/inventory`;
 const ORDER_URL = `${API_BASE}/sale/orders`;
@@ -62,7 +63,6 @@ function POSTab() {
     return matchSearch && matchCat;
   });
 
-  // Block add if product has no stock; cap cart quantity at available stock
   const addToCart = (product) => {
     if (product.stock_quantity <= 0) return;
     setCart((prev) => {
@@ -123,10 +123,9 @@ function POSTab() {
       setLastReceipt(sale);
       setCart([]);
       setCustomer("");
-      // Refresh product list so updated stock quantities are shown immediately
       apiFetch(INV_URL).then(setProducts);
     } catch (e) {
-      showError(e); // surfaces "Insufficient stock for …" from the backend
+      showError(e);
     } finally {
       setSaving(false);
     }
@@ -203,7 +202,6 @@ function POSTab() {
                     <span className="pos-product-name">{p.product_name}</span>
                     <span className="pos-product-cat">{p.category}</span>
                     <span className="pos-product-price">{fmtPrice(p.price)}</span>
-                    {/* Show available stock quantity on each card */}
                     <span className="muted" style={{ fontSize: "0.78rem" }}>
                       {inStock ? `${p.stock_quantity} in stock` : "Out of stock"}
                     </span>
@@ -292,6 +290,13 @@ function POSTab() {
               GCash
             </button>
           </div>
+
+          {payment === "gcash" && (
+            <div className="pos-gcash-qr">
+              <img src={qrCode} alt="GCash QR Code" className="pos-gcash-qr-img" />
+              <div className="pos-gcash-qr-name">LE***E C.</div>
+            </div>
+          )}
           <div className="pos-totals">
             <div className="pos-total-row"><span>Sub Total</span><span>{fmtPrice(cartTotal)}</span></div>
             <div className="pos-total-row pos-total-final"><span>Total Payment</span><span>{fmtPrice(cartTotal)}</span></div>
@@ -377,7 +382,6 @@ function OrdersTab() {
     catch (e) { showError(e); }
   };
 
-  
   const changeStatus = async (o, newStatus) => {
     try {
       await apiFetch(`${ORDER_URL}/${o.order_id}/status`, {
@@ -391,18 +395,18 @@ function OrdersTab() {
     } catch (e) { showError(e); }
   };
 
-  const visible = orders.filter((o) =>
-    `ORD-${String(o.order_id).padStart(3, "0")} ${o.first_name} ${o.last_name}`
-      .toLowerCase().includes(search.toLowerCase())
-  );
+  const visible = orders.filter((o) => {
+    const name = o.customer_name || `${o.first_name || ""} ${o.last_name || ""}`.trim();
+    return `${o.order_no || ""} ${name}`.toLowerCase().includes(search.toLowerCase());
+  });
 
   return (
     <>
       <section id="headerContainer">
         <h1>Customer Orders</h1>
-        <small>Manage and fulfil customer orders</small>
+        <small>Manage and fulfil customer orders placed online</small>
         <div className="toolbar">
-          <input type="search" placeholder="Search orders…"
+          <input type="search" placeholder="Search by order # or customer name…"
             value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </section>
@@ -422,37 +426,51 @@ function OrdersTab() {
             {!loading && visible.length === 0 && (
               <tr><td colSpan={8} className="empty">No orders found.</td></tr>
             )}
-            {visible.map((o) => (
-              <tr key={o.order_id} className="list-item">
-                <td><strong>ORD-{String(o.order_id).padStart(3, "0")}</strong></td>
-                <td>{o.first_name} {o.last_name}</td>
-                <td>{fmtDate(o.order_date)}</td>
-                <td>{o.payment_method === "gcash" ? "GCash" : "Cash"}</td>
-                <td>{o.item_count}</td>
-                <td>{fmtPrice(o.total_amount)}</td>
-                <td><span className={`badge ${statusClass[o.order_status] ?? ""}`}>{o.order_status}</span></td>
-                <td className="actions">
-                  <button onClick={() => viewOrder(o)}>View</button>
-                </td>
-              </tr>
-            ))}
+            {visible.map((o) => {
+              const name = o.customer_name || `${o.first_name || ""} ${o.last_name || ""}`.trim() || "—";
+              return (
+                <tr key={o.order_id} className="list-item">
+                  <td><strong>{o.order_no || `ORD-${String(o.order_id).padStart(3,"0")}`}</strong></td>
+                  <td>{name}</td>
+                  <td>{fmtDate(o.order_date)}</td>
+                  <td>{o.payment_method === "gcash" ? "GCash" : "Cash"}</td>
+                  <td>{o.item_count}</td>
+                  <td>{fmtPrice(o.total_amount)}</td>
+                  <td><span className={`badge ${statusClass[o.order_status] || ""}`}>{o.order_status}</span></td>
+                  <td className="actions">
+                    <button onClick={() => viewOrder(o)}>View</button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </section>
 
       {selected && (
         <Modal
-          title={`Order ORD-${String(selected.order_id).padStart(3, "0")}`}
+          title={`Order ${selected.order_no || `ORD-${String(selected.order_id).padStart(3,"0")}`}`}
           onClose={() => setSelected(null)}
         >
-          <div className="panel">
+          <div id="order-receipt-print" className="panel receipt-panel">
+            <div className="receipt-store">
+              <strong>Remedios</strong>
+              <span>Plastic Ware &amp; Native Products</span>
+            </div>
             <dl className="meta">
-              <dt>Customer</dt> <dd>{selected.first_name} {selected.last_name}</dd>
+              <dt>Order #</dt>
+              <dd><strong>{selected.order_no || `ORD-${String(selected.order_id).padStart(3,"0")}`}</strong></dd>
+              <dt>Customer</dt>
+              <dd>{selected.customer_name || `${selected.first_name || ""} ${selected.last_name || ""}`.trim() || "—"}</dd>
               <dt>Date</dt>    <dd>{fmtDate(selected.order_date)}</dd>
-              <dt>Payment</dt> <dd>{selected.payment_method === "gcash" ? "GCash" : "Cash"}</dd>
+              <dt>Payment</dt>
+              <dd>
+                {selected.payment_method === "gcash" ? "GCash" : "Cash"}
+                {selected.payment_ref_no && <span className="muted"> · Ref: {selected.payment_ref_no}</span>}
+              </dd>
               <dt>Status</dt>
               <dd>
-                <span className={`badge ${statusClass[selected.order_status] ?? ""}`}>
+                <span className={`badge ${statusClass[selected.order_status] || ""}`}>
                   {selected.order_status}
                 </span>
               </dd>
@@ -478,11 +496,16 @@ function OrdersTab() {
               </tbody>
             </table>
             <p className="total">Total: {fmtPrice(selected.total_amount)}</p>
-            <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-              {selected.order_status === "Pending"   && <button onClick={() => changeStatus(selected, "Confirmed")}>Confirm</button>}
-              {selected.order_status === "Confirmed" && <button onClick={() => changeStatus(selected, "Completed")}>Complete</button>}
-              {selected.order_status !== "Cancelled" && (
-                <button className="secondary" onClick={() => changeStatus(selected, "Cancelled")}>Cancel</button>
+            <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+              <button onClick={() => printReceipt("order-receipt-print")}>🖨 Print</button>
+              {selected.order_status === "Pending" && (
+                <button onClick={() => changeStatus(selected, "Confirmed")}>✔ Confirm Order</button>
+              )}
+              {selected.order_status === "Confirmed" && (
+                <button onClick={() => changeStatus(selected, "Completed")}>✔ Mark Completed</button>
+              )}
+              {selected.order_status !== "Cancelled" && selected.order_status !== "Completed" && (
+                <button className="secondary" onClick={() => changeStatus(selected, "Cancelled")}>✖ Cancel</button>
               )}
               <button className="secondary" onClick={() => setSelected(null)}>Close</button>
             </div>
@@ -515,7 +538,7 @@ function TransactionsTab() {
   };
 
   const visible = sales.filter((s) =>
-    `${s.receipt_no ?? ""} ${s.customer_name}`.toLowerCase().includes(search.toLowerCase())
+    `${s.receipt_no || ""} ${s.customer_name}`.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -550,7 +573,7 @@ function TransactionsTab() {
             )}
             {visible.map((s) => (
               <tr key={s.sale_id} className="list-item">
-                <td><strong>{s.receipt_no ?? `RD-${String(s.sale_id).padStart(3, "0")}`}</strong></td>
+                <td><strong>{s.receipt_no || `RD-${String(s.sale_id).padStart(3, "0")}`}</strong></td>
                 <td>{s.customer_name}</td>
                 <td>{fmtDate(s.sale_date)}</td>
                 <td>{s.payment_method === "gcash" ? "GCash" : "Cash"}</td>
@@ -565,7 +588,7 @@ function TransactionsTab() {
       </section>
 
       {selected && (
-        <Modal title={`Receipt ${selected.receipt_no ?? ""}`} onClose={() => setSelected(null)}>
+        <Modal title={`Receipt ${selected.receipt_no || ""}`} onClose={() => setSelected(null)}>
           <div id="transaction-receipt-print" className="panel receipt-panel">
             <div className="receipt-store">
               <strong>Remedios</strong>

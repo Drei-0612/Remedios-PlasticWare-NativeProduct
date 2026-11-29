@@ -3,7 +3,8 @@ import { useAuth } from "../context/AuthContext";
 
 
 const NAV_ITEMS = [
-  { key: "inventory", label: "Inventory" },
+  { key: "inventory",  label: "📦 Inventory"       },
+  { key: "pos-orders", label: "🛒 POS & Orders"     },
 ];
 
 
