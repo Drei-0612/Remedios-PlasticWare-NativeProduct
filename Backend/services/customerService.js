@@ -9,12 +9,14 @@ const VOUCHER_MESSAGES = {
   expired: "That voucher has expired or reached its usage limit.",
 };
 
+/* Shop (what the admin created) */
 
 export const fetchProducts = async () => {
   return await customerModel.fetchShopProducts();
 };
 
-
+// Only promotions a customer can act on or look forward to: Active and Scheduled.
+// Disabled and Expired ones are not sent at all.
 export const fetchPromotions = async () => {
   const promotions = await customerModel.fetchPromotions();
   return promotions
@@ -22,7 +24,7 @@ export const fetchPromotions = async () => {
     .filter((p) => p.status === "Active" || p.status === "Scheduled");
 };
 
-
+// Price of the customer's whole cart (sale discounts + voucher). Does not save anything.
 export const quoteCart = async (rawItems, voucherCode) => {
   const items = cleanCartItems(rawItems);
   const products = await customerModel.fetchPricingProducts();
@@ -38,7 +40,9 @@ export const quoteCart = async (rawItems, voucherCode) => {
   return priceCart(lines, promotions, voucherCode);
 };
 
+/* Orders (always for the current session / receipt lookup) */
 
+// Returns orders matching an order_no, or all recent orders if no filter given.
 export const fetchMyOrders = async (orderNo) => {
   return await customerModel.fetchOrdersByOrderNo(orderNo);
 };
@@ -52,7 +56,8 @@ export const fetchMyOrderById = async (id) => {
   return { ...order[0], items };
 };
 
-
+// Places the order. Prices and discounts are worked out here on the server;
+// the browser only sends which products, how many, and the voucher code.
 export const checkoutOrder = async (data) => {
   const customerName = String(data.customerName ?? "").trim();
   if (!customerName) throw new CustomerValidationError("Please enter your name to place an order.", 400);
