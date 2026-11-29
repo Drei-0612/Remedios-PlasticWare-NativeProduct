@@ -8,6 +8,7 @@ import Register    from "./pages/auth/Register";
 import AdminLayout from "./layouts/AdminLayout";
 import ProductsTab from "./pages/admin/Inventory";
 import POSOrders   from "./pages/admin/POSOrders";
+import Promotions  from "./pages/admin/Promotions";
 
 import Header         from "./components/Header";
 import Shop           from "./pages/customer/Shop";
@@ -258,6 +259,7 @@ export default function App() {
     const pageMap = {
       inventory:    <ProductsTab />,
       "pos-orders": <POSOrders />,
+      promotions:   <Promotions />,
     };
     return (
       <AdminLayout page={adminPage} onNav={setAdminPage}>
