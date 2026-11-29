@@ -1,7 +1,6 @@
 import * as promotionModel from "../models/promotionModel.js";
 import ValidationError from "../utils/promotionValidationError.js";
 
-/* ---------- Small helpers ---------- */
 const pad = (n) => String(n).padStart(2, "0");
 const today = () => {
   const d = new Date();
@@ -15,11 +14,9 @@ const peso = (n) =>
   });
 const round2 = (n) => Math.round(n * 100) / 100;
 
-// Does promotion p apply to this product? Vouchers (with a code) work on any item.
 export const appliesTo = (p, product) =>
   Boolean(p.code) || p.applyTo === "ALL" || p.productIds.includes(product.id);
 
-// Status is worked out from the dates, usage and the Disable switch
 export const statusOf = (p) => {
   if (p.disabled) return "Disabled";
   if (today() > p.endDate || (p.usageLimit > 0 && p.used >= p.usageLimit))
@@ -28,7 +25,6 @@ export const statusOf = (p) => {
   return "Active";
 };
 
-/* ---------- Validation (throws ValidationError, like userService) ---------- */
 export const validatePromotion = (d, products) => {
   const voucher = d.kind === "voucher";
 
@@ -45,7 +41,6 @@ export const validatePromotion = (d, products) => {
     throw new ValidationError("A percentage discount cannot be more than 100%.");
 
   if (d.type === "fixed" && !voucher) {
-    // a voucher can never take an item below 0, so only discounts need this check
     const targets = products.filter(
       (p) => d.applyTo === "ALL" || d.productIds.includes(p.id),
     );
@@ -72,7 +67,6 @@ export const validatePromotion = (d, products) => {
     throw new ValidationError("Voucher codes use 4 to 14 letters or numbers only.");
 };
 
-// Cleans what the frontend sent so the rest of the code can trust it
 const normalize = (body) => {
   const voucher = body.kind === "voucher";
   const applyTo = voucher || body.applyTo !== "SELECTED" ? "ALL" : "SELECTED";
@@ -94,7 +88,6 @@ const normalize = (body) => {
   };
 };
 
-// The voucher code must be unique (a promotion may keep its own code when edited)
 const checkCodeIsFree = async (code, ownId) => {
   if (!code) return;
   const existing = await promotionModel.findPromotionByCode(code);
@@ -104,8 +97,6 @@ const checkCodeIsFree = async (code, ownId) => {
     );
 };
 
-// Once a promotion has been used, old orders depend on it. Only the name, the
-// expiration date and the usage limit may still change.
 const checkUsedPromotionIsNotChanged = (old, d) => {
   if (old.used <= 0) return;
 
@@ -137,8 +128,6 @@ const checkProductsExist = (d, products) => {
     throw new ValidationError("One of the chosen products no longer exists.");
 };
 
-/* ---------- Retrieve ---------- */
-// Search (name, code or ID) and filters (status, discount type) are done here, not in the page
 const formatId = (id) => "PRM-" + String(id).padStart(3, "0");
 
 export const fetchAllPromotions = async (filters = {}) => {
@@ -158,7 +147,6 @@ export const fetchAllProducts = async () => {
   return products;
 };
 
-/* ---------- Insert ---------- */
 export const createPromotion = async (body) => {
   const promotion = normalize(body);
   const products = await promotionModel.fetchProducts();
@@ -170,7 +158,6 @@ export const createPromotion = async (body) => {
   try {
     return await promotionModel.insert(promotion);
   } catch (e) {
-    // two people saving the same code at the same time: the database UNIQUE rule catches it
     if (e.code === "ER_DUP_ENTRY")
       throw new ValidationError(
         "That voucher code already belongs to another promotion.",
@@ -179,7 +166,6 @@ export const createPromotion = async (body) => {
   }
 };
 
-/* ---------- Update ---------- */
 export const updatePromotion = async (body) => {
   const promotion = normalize(body);
   const existing = await promotionModel.findPromotionById(promotion.id);
@@ -203,7 +189,6 @@ export const updatePromotion = async (body) => {
   }
 };
 
-/* ---------- Enable / Disable ---------- */
 export const setPromotionDisabled = async (id, disabled) => {
   const existing = await promotionModel.findPromotionById(id);
   if (existing.length === 0)
@@ -212,13 +197,11 @@ export const setPromotionDisabled = async (id, disabled) => {
   return await promotionModel.updateDisabled(id, Boolean(disabled));
 };
 
-/* ---------- Delete ---------- */
 export const deletePromotion = async (id) => {
   const existing = await promotionModel.findPromotionById(id);
   if (existing.length === 0)
     throw new ValidationError("Promotion does not exist!", 404);
 
-  // a used promotion that is still live (Active or Scheduled) must be disabled first
   const status = statusOf(existing[0]);
   if (existing[0].used > 0 && status !== "Disabled" && status !== "Expired")
     throw new ValidationError(
@@ -229,11 +212,6 @@ export const deletePromotion = async (id) => {
   return await promotionModel.remove(id);
 };
 
-/* ---------- Pricing (BRD ReqID 21 and 22) ----------
-   Used by the Orders / Shop part of the system.
-   Applies the single best active discount (no stacking). A voucher needs the
-   matching code. A percentage voucher takes % off the item total; a fixed
-   voucher comes off once. */
 export const computePromoPrice = (product, promotions, qty, code) => {
   const full = product.price * qty;
   const typed = String(code ?? "").toUpperCase();
@@ -242,7 +220,7 @@ export const computePromoPrice = (product, promotions, qty, code) => {
 
   promotions.forEach((p) => {
     if (statusOf(p) !== "Active" || !appliesTo(p, product)) return;
-    if (p.code && p.code !== typed) return; // vouchers need the matching code
+    if (p.code && p.code !== typed) return;
     const off = Math.min(
       full,
       p.type === "percent"
@@ -264,10 +242,8 @@ export const computePromoPrice = (product, promotions, qty, code) => {
   };
 };
 
-// Only customer accounts are counted. An admin (cashier at the POS) is not a customer.
 const isCustomer = (user) => Boolean(user) && user.role !== "admin";
 
-// A voucher can be used once per customer: stop here if this customer already used it
 const checkNotUsedYet = async (promo, user) => {
   if (promo?.code && isCustomer(user) && (await promotionModel.findVoucherUse(promo.id, user.id)))
     throw new ValidationError("You already used this voucher. It can be used once per customer.", 409);
@@ -288,16 +264,9 @@ export const getPromoPrice = async (productId, qty, code, user) => {
   return result;
 };
 
-/* Price of a whole cart (1 or more products).
-   Step 1: every product gets its own automatic discount, if it has one.
-   Step 2: a voucher code is taken off the WHOLE total, once, after the product
-   discounts (both can be used together). A fixed voucher of 50 pesos takes 50 off
-   the total, however many products are in the cart. A percentage voucher takes
-   that % off the total. The code never makes the total go below 0. */
 export const computeCartPrice = (products, promotions, items, code) => {
   const typed = String(code ?? "").trim().toUpperCase();
 
-  // same product listed twice -> one line
   const qtyById = new Map();
   items.forEach((i) => qtyById.set(Number(i.productId), (qtyById.get(Number(i.productId)) || 0) + Number(i.qty)));
 
@@ -356,14 +325,11 @@ export const getCartPrice = async (items, code, user) => {
   return result;
 };
 
-// Called by the Orders part when an order is confirmed: counts one use of the promotion.
-// It only works while the promotion is Active and the usage limit is not reached yet.
 export const usePromotion = async (id, user) => {
   const existing = await promotionModel.findPromotionById(id);
   if (existing.length === 0)
     throw new ValidationError("Promotion does not exist!", 404);
 
-  // a voucher is counted once per customer; anything else is just counted
   let outcome;
   if (existing[0].code && isCustomer(user)) {
     outcome = await promotionModel.useVoucherOnce(id, user.id, today());
@@ -383,7 +349,6 @@ export const usePromotion = async (id, user) => {
   return { used: latest.used };
 };
 
-// Checks a typed voucher code. reason: "empty", "notfound", "disabled", "scheduled" or "expired"
 export const checkVoucher = async (code) => {
   const typed = String(code ?? "").trim().toUpperCase();
   if (!typed) return { ok: false, promo: null, reason: "empty" };

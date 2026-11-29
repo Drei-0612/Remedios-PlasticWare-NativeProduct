@@ -7,6 +7,7 @@ import inventoryRoute from "./routes/inventoryRoute.js";
 import stockMovementRoute from './routes/stockMovementRoute.js'; 
 import customerRoute from './routes/customerRoute.js';
 import saleRoute from './routes/saleRoute.js';
+import promotionRoute from './routes/promotionRoute.js';
 
 const corsOptions = {
     origin: ['http://localhost:5173'],
@@ -22,6 +23,7 @@ app.use('/inventory', inventoryRoute);
 app.use('/stock-movement', stockMovementRoute);
 app.use('/customer', customerRoute);
 app.use('/sale', saleRoute);
+app.use('/promotion', promotionRoute);
 
 try {
     const port = 3001;
