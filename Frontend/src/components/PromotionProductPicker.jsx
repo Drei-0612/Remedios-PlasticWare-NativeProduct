@@ -3,7 +3,6 @@ import { say } from "../utils/promotionMessages";
 import { peso } from "../utils/promotionRules";
 import PromotionThumb from "./PromotionThumb";
 
-// Tick the products of the chosen category. The ticked ids are kept by the form (ids / onChange).
 const PromotionProductPicker = ({ products, cat, ids, onChange, disabled = false }) => {
   const [query, setQuery] = useState("");
 
@@ -16,7 +15,7 @@ const PromotionProductPicker = ({ products, cat, ids, onChange, disabled = false
     onChange(checked ? [...ids, id] : ids.filter((x) => x !== id));
   };
 
-  const toggleAll = (checked) => {   // ticks or unticks the products currently shown
+  const toggleAll = (checked) => {
     const shown = items.map((p) => p.id);
     onChange(checked ? [...new Set([...ids, ...shown])] : ids.filter((x) => !shown.includes(x)));
   };
